@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#10181c">
+  <title>Poker Study Lab</title>
+  <link rel="stylesheet" href="app.css">
+  <script src="trainer.js" defer></script>
+  <script src="holdem.js" defer></script>
+  <script src="simulator.js" defer></script>
+</head>
+<body>
+  <main class="shell">
+    <header class="masthead">
+      <div>
+        <div class="brand"><span class="brand-mark" aria-hidden="true">♠</span> Poker Study Lab</div>
+        <p id="offline-status" class="offline-status muted" role="status" hidden></p>
+      </div>
+      <div class="study-nav">
+        <div id="practice-formats" class="format-picker" role="group" aria-label="Game format">
+          <button type="button" data-mode="cash" aria-pressed="true">Cash games</button>
+          <button type="button" data-mode="tournament" aria-pressed="false">Tournaments</button>
+        </div>
+        <button id="toggle-lab" class="quiet" type="button">Decision Lab</button>
+        <button id="toggle-simulator" class="quiet" type="button">Full hands</button>
+      </div>
+    </header>
+    <div id="practice-view">
+    <div class="intro">
+      <h1>River decision trainer</h1>
+      <p id="mode-description" class="muted" aria-live="polite"></p>
+      <p id="restore-warning" class="restore-warning" role="status"></p>
+    </div>
+    <div class="layout">
+      <section id="table-panel" class="table-panel" aria-labelledby="spot">
+        <div id="exercise">
+          <div class="spot-header">
+            <h2 id="spot" tabindex="-1" aria-describedby="progress"></h2>
+            <span id="format" class="format-label"></span>
+          </div>
+          <div class="felt">
+            <div class="card-group">
+              <span class="label">River board</span>
+              <div id="board" class="cards"></div>
+            </div>
+            <div class="card-group">
+              <span class="label">Your hand</span>
+              <div id="hand" class="cards"></div>
+            </div>
+          </div>
+          <dl class="numbers table-numbers">
+            <div><dt>Pot before bet</dt><dd id="pot"></dd></div>
+            <div><dt>Opponent bets</dt><dd id="bet"></dd></div>
+          </dl>
+          <div id="tournament-context" class="tournament-context" hidden>
+            <dl class="stack-list">
+              <div><dt>Your stack</dt><dd id="hero-stack"></dd></div>
+              <div><dt>Bettor after bet</dt><dd id="villain-stack"></dd></div>
+              <div><dt>Third player</dt><dd id="third-stack"></dd></div>
+            </dl>
+            <p class="stack-note muted">Stacks show chips behind. The bet is listed separately from the pot above.</p>
+            <p class="payouts"><span>Payouts</span><span>1st <strong>50%</strong></span><span>2nd <strong>30%</strong></span><span>3rd <strong>20%</strong></span></p>
+          </div>
+          <div class="decision">
+            <p id="review-prompt" class="muted" hidden>The range changed. Use the same pot and stack information to decide again.</p>
+            <p id="range"></p>
+            <div class="actions">
+              <button id="fold" class="quiet" type="button">Fold</button>
+              <button id="call" class="primary" type="button">Call</button>
+            </div>
+          </div>
+        </div>
+        <section id="feedback" class="feedback" aria-labelledby="verdict" hidden>
+          <div class="feedback-header">
+            <h2 id="verdict" tabindex="-1" aria-describedby="takeaway">Decision review</h2>
+            <span id="your-action" class="format-label"></span>
+          </div>
+          <p id="takeaway"></p>
+          <details id="technical-details" class="technical-details">
+            <summary>Show the math</summary>
+            <dl class="numbers feedback-numbers">
+              <div><dt id="threshold-label"></dt><dd id="threshold"></dd></div>
+              <div><dt>Range equity</dt><dd id="equity"></dd></div>
+              <div><dt id="ev-label"></dt><dd id="call-ev"></dd></div>
+              <div><dt>EV given up</dt><dd id="decision-loss"></dd></div>
+            </dl>
+            <ol id="math-steps" class="math-steps muted"></ol>
+          </details>
+          <div class="summary-actions">
+            <button id="next" class="primary" type="button"><span id="next-label">Next decision</span> <span aria-hidden="true">→</span></button>
+            <button id="inspect-spot" class="quiet" type="button">Explore this spot</button>
+          </div>
+        </section>
+      </section>
+      <aside id="session-sidebar" class="sidebar" aria-label="Session information">
+        <section class="side-panel" aria-labelledby="session-title">
+          <h2 id="session-title">Your session</h2>
+          <p id="progress"></p>
+          <progress id="progress-bar" aria-label="Decisions answered"></progress>
+          <dl class="numbers side-numbers">
+            <div><dt>Best decisions</dt><dd id="correct"></dd></div>
+            <div><dt>EV given up</dt><dd id="lost"></dd></div>
+          </dl>
+          <p id="save-status" class="session-note muted"></p>
+          <button id="leave-review" class="quiet session-note" type="button" hidden>Back to session score</button>
+        </section>
+        <section class="side-panel" aria-labelledby="context-title">
+          <h2 id="context-title">Study context</h2>
+          <p id="mode-context" class="muted"></p>
+        </section>
+      </aside>
+      <section id="summary" class="table-panel summary" aria-labelledby="summary-title" hidden>
+        <span class="brand-mark" aria-hidden="true">♠</span>
+        <h2 id="summary-title" tabindex="-1">Session complete</h2>
+        <dl class="numbers feedback-numbers">
+          <div><dt>Best decisions</dt><dd id="summary-correct"></dd></div>
+          <div><dt>Total EV given up</dt><dd id="summary-lost"></dd></div>
+        </dl>
+        <p id="summary-tip" class="muted"></p>
+        <div class="summary-actions">
+          <button id="start-review" class="primary" type="button" hidden></button>
+          <button id="restart" class="quiet" type="button">Practise again</button>
+          <button id="review-done" class="primary" type="button" hidden>Back to session score</button>
+        </div>
+      </section>
+      <section id="pack-error" class="table-panel summary" aria-labelledby="pack-error-title" hidden>
+        <h2 id="pack-error-title" tabindex="-1" aria-describedby="pack-error-help"></h2>
+        <p id="pack-error-help" class="muted">This drill pack contains invalid data. You can switch to the other format.</p>
+      </section>
+    </div>
+    </div>
+    <section id="decision-lab" aria-labelledby="lab-title" hidden>
+      <div class="intro">
+        <h1 id="lab-title" tabindex="-1">Decision Lab</h1>
+        <p class="muted">Change one input and see what makes a call worth it.</p>
+      </div>
+      <div id="lab-status" class="lab-status">
+        <div class="lab-status-row">
+          <div>
+            <p id="lab-takeaway" class="lab-takeaway" aria-live="polite"></p>
+            <p id="lab-diff" class="lab-diff" aria-live="polite" hidden></p>
+          </div>
+          <button id="lab-reset" class="quiet lab-reset" type="button" hidden>Reset edits</button>
+        </div>
+        <p id="lab-error" class="restore-warning" role="status"></p>
+      </div>
+      <div class="lab-grid">
+        <form id="lab-form" class="side-panel lab-panel" aria-labelledby="lab-input-title" novalidate>
+          <h2 id="lab-input-title">Hand assumptions</h2>
+          <label class="lab-field">Format
+            <select id="lab-format">
+              <option value="cash">Cash game</option>
+              <option value="tournament">Tournament · three players left</option>
+            </select>
+          </label>
+          <div class="lab-fields">
+            <label class="lab-field">Pot before bet (bb)
+              <input id="lab-pot" type="number" inputmode="decimal" min="0.01" max="1000000" step="any" value="20" required aria-describedby="lab-pot-error">
+              <span id="lab-pot-error" class="lab-field-error" role="alert"></span>
+            </label>
+            <label class="lab-field">Bet to call (bb)
+              <input id="lab-bet" type="number" inputmode="decimal" min="0.01" max="1000000" step="any" value="12" required aria-describedby="lab-bet-error">
+              <span id="lab-bet-error" class="lab-field-error" role="alert"></span>
+            </label>
+          </div>
+          <label class="lab-field">Chance to win if you call (%)
+            <input id="lab-equity" type="number" inputmode="decimal" min="0" max="100" step="any" value="40" required aria-describedby="lab-equity-error lab-assumptions">
+            <span id="lab-equity-error" class="lab-field-error" role="alert"></span>
+          </label>
+          <fieldset id="lab-tournament" hidden>
+            <legend>Final-table stacks and payouts</legend>
+            <p class="muted">Stack amounts are chips behind. The bettor’s bet is listed above.</p>
+            <div class="lab-fields">
+              <label class="lab-field">Your stack (bb)
+                <input id="lab-hero" type="number" inputmode="decimal" min="0.01" max="1000000" step="any" value="12" required aria-describedby="lab-hero-error">
+                <span id="lab-hero-error" class="lab-field-error" role="alert"></span>
+              </label>
+              <label class="lab-field">Bettor behind (bb)
+                <input id="lab-villain" type="number" inputmode="decimal" min="0" max="1000000" step="any" value="30" required aria-describedby="lab-villain-error">
+                <span id="lab-villain-error" class="lab-field-error" role="alert"></span>
+              </label>
+              <label class="lab-field">Third player (bb)
+                <input id="lab-third" type="number" inputmode="decimal" min="0.01" max="1000000" step="any" value="7" required aria-describedby="lab-third-error">
+                <span id="lab-third-error" class="lab-field-error" role="alert"></span>
+              </label>
+            </div>
+            <label class="lab-field">Payouts (1st / 2nd / 3rd)
+              <select id="lab-payouts">
+                <option value="standard">50% / 30% / 20%</option>
+                <option value="bubble">65% / 35% / 0% · two paid</option>
+                <option value="winner">100% / 0% / 0% · winner takes all</option>
+              </select>
+            </label>
+          </fieldset>
+          <p id="lab-assumptions" class="muted">Enter your own win estimate. The hand ends on this decision, with no ties or additional rake.</p>
+        </form>
+        <section class="table-panel lab-panel lab-result" aria-labelledby="lab-result-title">
+          <h2 id="lab-result-title">What makes the call pay?</h2>
+          <div id="lab-output">
+            <dl class="numbers lab-numbers">
+              <div><dt>Chip odds break-even</dt><dd id="lab-chip-threshold"></dd></div>
+              <div><dt>Call EV in chips</dt><dd id="lab-chip-ev"></dd></div>
+              <div class="lab-payout-result"><dt>ICM break-even</dt><dd id="lab-icm-threshold"></dd></div>
+              <div class="lab-payout-result"><dt>Call EV in payout share</dt><dd id="lab-icm-ev"></dd></div>
+            </dl>
+            <p id="lab-premium" class="muted"></p>
+            <details id="lab-technical" class="technical-details">
+              <summary>Show the math</summary>
+              <p id="lab-chip-detail" class="muted"></p>
+              <p id="lab-payout-detail" class="muted"></p>
+            </details>
+          </div>
+        </section>
+      </div>
+    </section>
+    <section id="simulator" aria-labelledby="sim-title" hidden>
+      <div class="intro sim-intro">
+        <h1 id="sim-title" tabindex="-1">Full-hand practice</h1>
+        <p class="muted">Play no-limit Hold’em against simulated opponents, from the deal to the result.</p>
+      </div>
+      <form id="sim-setup" class="side-panel sim-setup" aria-labelledby="sim-table-title">
+        <h2 id="sim-table-title" tabindex="-1">Set up your table</h2>
+        <div class="lab-fields">
+          <label class="lab-field">Format
+            <select id="sim-format"><option value="cash">Cash game</option><option value="tournament">Tournament</option></select>
+          </label>
+          <label class="lab-field">Players, including you
+            <select id="sim-count">
+              <option value="2">2 · Heads-up</option><option value="3">3</option><option value="4">4</option>
+              <option value="5">5</option><option value="6" selected>6</option><option value="7">7</option><option value="8">8</option>
+            </select>
+          </label>
+        </div>
+        <p class="muted">Cash stacks start at 100 bb. Single-table tournaments start at 40 bb and blinds rise every four hands. This table stays in the open tab.</p>
+        <button class="primary" type="submit">Deal first hand</button>
+      </form>
+      <div id="sim-game" class="sim-grid" hidden>
+        <section class="table-panel sim-hand" aria-labelledby="sim-street">
+          <div class="spot-header"><h2 id="sim-street"></h2><span id="sim-meta" class="format-label"></span></div>
+          <div class="felt">
+            <div class="card-group">
+              <span class="label">Board</span>
+              <p id="sim-empty-board" class="muted">The flop comes after preflop betting.</p>
+              <div id="sim-board" class="cards"></div>
+            </div>
+            <div class="card-group">
+              <span class="label">Your hand</span>
+              <div id="sim-hole" class="cards"></div>
+            </div>
+          </div>
+          <dl class="numbers sim-numbers">
+            <div><dt>Pot</dt><dd id="sim-pot"></dd></div>
+            <div><dt>Your stack</dt><dd id="sim-hero-stack"></dd></div>
+            <div><dt>Blinds</dt><dd id="sim-blinds"></dd></div>
+          </dl>
+          <div id="sim-play" class="decision">
+            <h2 id="sim-act-heading" tabindex="-1" aria-describedby="sim-to-call">Your action</h2>
+            <p id="sim-to-call" class="muted"></p>
+            <p id="sim-street-actions" class="sim-street-actions muted" hidden></p>
+            <div class="actions">
+              <button id="sim-fold" class="quiet" type="button">Fold</button>
+              <button id="sim-passive" class="primary" type="button">Check</button>
+              <button id="sim-raise" class="quiet" type="button">Raise</button>
+            </div>
+            <form id="sim-sizing" class="sim-sizing" novalidate>
+              <label class="lab-field">
+                <span id="sim-size-label">Raise to (chips)</span>
+                <input id="sim-raise-to" type="number" inputmode="numeric" step="1" required aria-describedby="sim-size-error">
+              </label>
+              <div id="sim-presets" class="summary-actions">
+                <button class="quiet" type="button" data-size="0.5">½ pot</button>
+                <button class="quiet" type="button" data-size="1">Pot</button>
+                <button class="quiet" type="button" data-size="all">All in</button>
+              </div>
+              <p id="sim-size-error" class="restore-warning" role="status"></p>
+            </form>
+            <details id="sim-odds" class="technical-details">
+              <summary>Show chip odds</summary>
+              <p id="sim-odds-copy" class="muted"></p>
+            </details>
+          </div>
+          <div id="sim-result" class="feedback" hidden>
+            <h2 id="sim-result-heading" tabindex="-1" aria-describedby="sim-result-line"></h2>
+            <p id="sim-result-line"></p>
+            <ul id="sim-awards" class="math-steps"></ul>
+            <p id="sim-result-note" class="muted"></p>
+            <details id="sim-debrief" class="technical-details">
+              <summary>Review your decisions</summary>
+              <ul id="sim-decision-list" class="math-steps muted"></ul>
+            </details>
+            <button id="sim-next" class="primary" type="button">Deal next hand</button>
+            <button id="sim-restart" class="primary" type="button" hidden>Set up another table</button>
+          </div>
+        </section>
+        <aside class="side-panel" aria-labelledby="sim-seats-title">
+          <h2 id="sim-seats-title">Players</h2>
+          <ol id="sim-seats" class="sim-seats"></ol>
+          <details id="sim-action-log" class="technical-details">
+            <summary>Hand history</summary>
+            <ol id="sim-history-list" class="math-steps muted"></ol>
+          </details>
+          <details class="sim-reset technical-details">
+            <summary>Change table</summary>
+            <p class="muted">Starting another table clears this simulation.</p>
+            <button id="sim-reset" class="quiet" type="button">New table</button>
+          </details>
+        </aside>
+      </div>
+    </section>
+    <noscript><p>Enable JavaScript in your browser to run the trainer.</p></noscript>
+  </main>
+</body>
+</html>
