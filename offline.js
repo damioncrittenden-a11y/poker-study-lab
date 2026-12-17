@@ -2,7 +2,7 @@
 
 const scope = self.registration.scope;
 const cachePrefix = "poker-study-lab:" + scope + ":";
-const cacheName = cachePrefix + "5";
+const cacheName = cachePrefix + "8";
 const files = ["./", "app.css", "trainer.js", "holdem.js", "simulator.js", "app.webmanifest", "icon-192.png", "icon-512.png"];
 const assets = new Set(files.map((file) => new URL(file, scope).href));
 

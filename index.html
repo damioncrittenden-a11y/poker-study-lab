@@ -18,9 +18,9 @@
         <p id="offline-status" class="offline-status muted" role="status" hidden></p>
       </div>
       <div class="study-nav">
-        <div id="practice-formats" class="format-picker" role="group" aria-label="Game format">
+        <div id="practice-formats" class="format-picker" role="group" aria-label="River training track">
           <button type="button" data-mode="cash" aria-pressed="true">Cash games</button>
-          <button type="button" data-mode="tournament" aria-pressed="false">Tournaments</button>
+          <button type="button" data-mode="tournament" aria-pressed="false">ICM river</button>
         </div>
         <button id="toggle-lab" class="quiet" type="button">Decision Lab</button>
         <button id="toggle-simulator" class="quiet" type="button">Full hands</button>
@@ -28,7 +28,7 @@
     </header>
     <div id="practice-view">
     <div class="intro">
-      <h1>River decision trainer</h1>
+      <h1>River fundamentals</h1>
       <p id="mode-description" class="muted" aria-live="polite"></p>
       <p id="restore-warning" class="restore-warning" role="status"></p>
     </div>
@@ -51,15 +51,16 @@
           </div>
           <dl class="numbers table-numbers">
             <div><dt>Pot before bet</dt><dd id="pot"></dd></div>
-            <div><dt>Opponent bets</dt><dd id="bet"></dd></div>
+            <div><dt>Bet to call</dt><dd id="bet"></dd></div>
+            <div><dt>Final pot if called</dt><dd id="final-pot"></dd></div>
           </dl>
           <div id="tournament-context" class="tournament-context" hidden>
             <dl class="stack-list">
               <div><dt>Your stack</dt><dd id="hero-stack"></dd></div>
-              <div><dt>Bettor after bet</dt><dd id="villain-stack"></dd></div>
+              <div><dt>Opponent stack behind</dt><dd id="villain-stack"></dd></div>
               <div><dt>Third player</dt><dd id="third-stack"></dd></div>
             </dl>
-            <p class="stack-note muted">Stacks show chips behind. The bet is listed separately from the pot above.</p>
+            <p class="stack-note muted">Stacks show chips behind at the decision. The bet is listed separately from the pot above.</p>
             <p class="payouts"><span>Payouts</span><span>1st <strong>50%</strong></span><span>2nd <strong>30%</strong></span><span>3rd <strong>20%</strong></span></p>
           </div>
           <div class="decision">
@@ -129,6 +130,7 @@
         <p id="pack-error-help" class="muted">This drill pack contains invalid data. You can switch to the other format.</p>
       </section>
     </div>
+    <p id="progress-conflict" class="restore-warning progress-conflict" role="status"></p>
     </div>
     <section id="decision-lab" aria-labelledby="lab-title" hidden>
       <div class="intro">
@@ -137,12 +139,10 @@
       </div>
       <div id="lab-status" class="lab-status">
         <div class="lab-status-row">
-          <div>
-            <p id="lab-takeaway" class="lab-takeaway" aria-live="polite"></p>
-            <p id="lab-diff" class="lab-diff" aria-live="polite" hidden></p>
-          </div>
+          <p id="lab-takeaway" class="lab-takeaway" aria-live="polite"></p>
           <button id="lab-reset" class="quiet lab-reset" type="button" hidden>Reset edits</button>
         </div>
+        <p id="lab-diff" class="lab-diff" aria-live="polite" hidden></p>
         <p id="lab-error" class="restore-warning" role="status"></p>
       </div>
       <div class="lab-grid">
@@ -170,13 +170,13 @@
           </label>
           <fieldset id="lab-tournament" hidden>
             <legend>Final-table stacks and payouts</legend>
-            <p class="muted">Stack amounts are chips behind. The bettor’s bet is listed above.</p>
+            <p class="muted">Stack amounts are chips behind. The opponent’s bet is listed above.</p>
             <div class="lab-fields">
               <label class="lab-field">Your stack (bb)
                 <input id="lab-hero" type="number" inputmode="decimal" min="0.01" max="1000000" step="any" value="12" required aria-describedby="lab-hero-error">
                 <span id="lab-hero-error" class="lab-field-error" role="alert"></span>
               </label>
-              <label class="lab-field">Bettor behind (bb)
+            <label class="lab-field">Opponent behind (bb)
                 <input id="lab-villain" type="number" inputmode="decimal" min="0" max="1000000" step="any" value="30" required aria-describedby="lab-villain-error">
                 <span id="lab-villain-error" class="lab-field-error" role="alert"></span>
               </label>

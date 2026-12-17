@@ -11,10 +11,10 @@ const cashSpots = [
   { title: "Facing a quarter-pot bet", board: "J♣ 9♥ 7♠ 7♦ 2♥", hand: "J♥ T♠", pot: 28, bet: 7, wins: 3, losses: 12, reviewShift: 1 },
 ];
 
-// Stack values are chips behind at the decision point. The bettor's bet is already out.
+// Stack values are chips behind at the decision point. The opponent's bet is already out.
 const tournamentSpots = [
   { title: "Facing a bet for your stack", board: "A♠ J♦ 8♣ 8♥ 3♣", hand: "A♦ T♣", pot: 18, bet: 21, wins: 6, losses: 9, hero: 21, villain: 31, third: 8, reviewShift: 3 },
-  { title: "You cover the all-in bettor", board: "K♥ 9♣ 6♦ 6♣ 2♠", hand: "K♣ T♥", pot: 14, bet: 13, wins: 6, losses: 10, hero: 32, villain: 0, third: 19, reviewShift: -1 },
+  { title: "You cover the all-in opponent", board: "K♥ 9♣ 6♦ 6♣ 2♠", hand: "K♣ T♥", pot: 14, bet: 13, wins: 6, losses: 10, hero: 32, villain: 0, third: 19, reviewShift: -1 },
   { title: "A very short stack watches", board: "Q♦ T♠ 5♣ 5♠ 4♥", hand: "Q♠ 9♦", pot: 20, bet: 15, wins: 7, losses: 10, hero: 15, villain: 30, third: 3, reviewShift: 3 },
   { title: "Facing a non-all-in bet", board: "J♠ 9♦ 8♦ 3♥ 3♠", hand: "J♥ T♣", pot: 16, bet: 12, wins: 5, losses: 12, hero: 18, villain: 16, third: 30, reviewShift: -1 },
   { title: "You hold the chip lead", board: "A♥ Q♦ 7♠ 7♥ 4♠", hand: "A♠ J♦", pot: 20, bet: 10, wins: 4, losses: 10, hero: 35, villain: 22, third: 15, reviewShift: 1 },
@@ -98,23 +98,23 @@ const formats = {
     spots: cashSpots, math: cashMath, score: bb, label: "Chip EV",
     name: "Cash game",
     description: "Six-max cash · Compare pot odds with your equity against a range.",
-    context: "Judge how often you win against the bettor’s range. Each combo counts equally. Assume no ties, raises or extra rake.",
+    context: "River fundamentals only: estimate your equity against an illustrative range. Position, prior action, range construction, ties, raises and extra rake are not modelled.",
     threshold: "Break-even equity", ev: "Call EV vs. fold",
     tip: "Try calling only when your chance to win clears the price of the call.",
     steps(spot, result) {
       return [
-        "You beat " + spot.wins + " of " + (spot.wins + spot.losses) + " equally likely hands, so your equity is " + percent(result.equity) + ".",
+        "You beat " + spot.wins + " of " + (spot.wins + spot.losses) + " equally weighted range entries, so your illustrative equity is " + percent(result.equity) + ".",
         "Divide the call by the final pot: " + spot.bet + " ÷ " + result.finalPot + " = " + percent(result.threshold) + ".",
         "Call EV is your equity × " + result.finalPot + " bb, minus the " + spot.bet +
-          " bb call. Fold is worth 0 bb from here. Moving one combo from a loss to a win adds " + bb(result.comboImpact) + " to call EV.",
+          " bb call. Fold is worth 0 bb from here. Moving one equally weighted range entry from a loss to a win adds " + bb(result.comboImpact) + " to call EV.",
       ];
     },
   },
   tournament: {
-    spots: tournamentSpots, math: tournamentMath, score: pp, label: "Final table · 3 left",
-    name: "Tournament",
-    description: "Tournament final table · See how stacks and payouts change the same pot-odds decision.",
-    context: "Stacks and payouts affect what a call is worth. The Independent Chip Model (ICM) estimates your share of the prize pool.",
+    spots: tournamentSpots, math: tournamentMath, score: pp, label: "ICM river · 3 left",
+    name: "ICM river",
+    description: "ICM river training · Compare chip odds with payout odds at a three-player final table.",
+    context: "ICM river training only: this fixed three-player model uses stacks and payouts. Position, prior action, skill differences, bounties and future streets are not modelled.",
     threshold: "ICM break-even equity", ev: "Payout EV vs. fold",
     tip: "Check chip odds first, then ask how the other stacks and payout jumps change the price.",
     steps(_spot, result) {
@@ -181,6 +181,8 @@ const warningText = {
 const modeButtons = [...document.querySelectorAll("[data-mode]")];
 let mode = "cash";
 let storageAvailable = false;
+let savedProgress;
+let progressConflict = false;
 
 function validRound(round, count) {
   return round && Number.isSafeInteger(round.index) && round.index >= 0 &&
@@ -193,7 +195,8 @@ function restoreProgress() {
   let raw;
   try {
     raw = localStorage.getItem(storageKey);
-    storageAvailable = true;
+    savedProgress = raw;
+    storageAvailable = Boolean(navigator.locks);
   } catch {
     return;
   }
@@ -233,16 +236,40 @@ function restoreProgress() {
   }
 }
 
-function saveProgress(clearWarning = true) {
-  const warnings = { ...restoreWarnings };
-  if (clearWarning) warnings[mode] = null;
+async function saveProgress(clearWarning = true) {
+  if (progressConflict || savedProgress === undefined || !navigator.locks) return;
+  const editedMode = mode;
   try {
-    localStorage.setItem(storageKey, JSON.stringify({ packSignature, sessions, mode, warnings }));
-    restoreWarnings[mode] = warnings[mode];
-    storageAvailable = true;
+    await navigator.locks.request(storageKey, () => {
+      // Compare the whole record so this also detects changes to older, unversioned saves.
+      if (progressConflict || localStorage.getItem(storageKey) !== savedProgress) {
+        progressConflict = true;
+        storageAvailable = false;
+        return;
+      }
+      const warnings = { ...restoreWarnings };
+      if (clearWarning) warnings[editedMode] = null;
+      const revision = crypto.randomUUID();
+      const raw = JSON.stringify({ packSignature, sessions, mode, warnings, revision });
+      localStorage.setItem(storageKey, raw);
+      savedProgress = raw;
+      restoreWarnings[editedMode] = warnings[editedMode];
+      storageAvailable = true;
+    });
   } catch {
     storageAvailable = false;
   }
+  renderProgressStatus();
+}
+
+function renderProgressStatus() {
+  const warning = warningText[restoreWarnings[mode]] ?? "";
+  if (byId("restore-warning").textContent !== warning) write("restore-warning", warning);
+  const conflict = progressConflict
+    ? "Saved progress changed in another tab. This tab’s edits can’t be saved. Reload to resume saved progress."
+    : "";
+  if (byId("progress-conflict").textContent !== conflict) write("progress-conflict", conflict);
+  write("save-status", storageAvailable ? "Progress stays in this browser." : "Progress stays in this tab until it closes or refreshes.");
 }
 
 function currentRound(format, session) {
@@ -284,7 +311,6 @@ function renderSession(format, session, round, spots) {
   byId("progress-bar").value = answered;
   write("correct", answered ? score : "–");
   write("lost", format.score(totalLoss));
-  write("save-status", storageAvailable ? "Progress stays in this browser." : "Progress stays in this tab until it closes or refreshes.");
   byId("leave-review").hidden = !session.reviewing || done;
   if (done) {
     write("summary-title", session.reviewing ? "Review complete" : "Session complete");
@@ -303,18 +329,36 @@ function renderSession(format, session, round, spots) {
 
 function renderFeedback(spot, format, answer) {
   const { action, best, loss, result } = answer;
-  const target = mode === "tournament" ? " to break even under the payout model (ICM)." : " to break even.";
   write("your-action", action === "call" ? "You called" : "You folded");
-  write("takeaway", best === "either"
-    ? "Call or fold. Your " + percent(result.equity) + " chance to win is exactly what you need" + target
-    : (best === "call" ? "Call. " : "Fold. ") + "You win " + percent(result.equity) +
-      " of the time and need " + percent(result.threshold) + target);
+  const isTournament = format === formats.tournament;
+  if (isTournament) {
+    write("verdict", best === "either" ? "Break even by ICM" : best === "call" ? "Call by ICM" : "Fold by ICM");
+    const { delta: chipEV } = cashMath(spot);
+    const chipAction = bestAction(chipEV);
+    const chipText = chipAction === "either"
+      ? "Chip odds break even here (" + percent(result.chipThreshold) + ")."
+      : "Chip odds favor a " + chipAction + " (" + percent(result.chipThreshold) +
+        " to break even, " + signedEv(chipEV, "bb") + " if you call).";
+    const payoutRisk = spot.hero === spot.bet
+      ? "Calling and losing busts you in third. Folding gives you a chance to outlast the " + spot.third +
+        " bb stack and earn at least second-place money."
+      : "Calling and losing leaves you with " + (spot.hero - spot.bet) +
+        " bb. Folding keeps your " + spot.hero + " bb and your chance at a higher payout.";
+    write("takeaway", payoutRisk + " Your win chance is " + percent(result.equity) + " and ICM needs " +
+      percent(result.threshold) + " to break even. " + chipText);
+  } else {
+    write("verdict", "Decision review");
+    write("takeaway", best === "either"
+      ? "Call or fold. Your " + percent(result.equity) + " chance to win is exactly what you need to break even."
+      : (best === "call" ? "Call. " : "Fold. ") + "You win " + percent(result.equity) +
+        " of the time and need " + percent(result.threshold) + " to break even.");
+  }
   write("decision-loss", format.score(loss));
   write("threshold-label", format.threshold);
   write("threshold", percent(result.threshold));
   write("equity", percent(result.equity));
   write("ev-label", format.ev);
-  write("call-ev", format.score(result.delta));
+  write("call-ev", isTournament ? signedEv(result.delta, "pp") : format.score(result.delta));
   const steps = format.steps(spot, result).map((step) => {
     const item = document.createElement("li");
     item.textContent = step;
@@ -336,8 +380,7 @@ function render() {
   if (byId("mode-description").textContent !== format.description) {
     write("mode-description", format.description);
   }
-  const warning = warningText[restoreWarnings[mode]] ?? "";
-  if (byId("restore-warning").textContent !== warning) write("restore-warning", warning);
+  renderProgressStatus();
   write("mode-context", format.context);
   byId("pack-error").hidden = available;
   byId("session-sidebar").hidden = !available;
@@ -362,8 +405,9 @@ function render() {
   renderCards("hand", spot.hand);
   write("pot", spot.pot + " bb");
   write("bet", spot.bet + " bb");
+  write("final-pot", spot.pot + 2 * spot.bet + " bb");
   byId("review-prompt").hidden = !session.reviewing;
-  write("range", "The bettor has " + spot.wins + " combos you beat and " + spot.losses + " that beat you.");
+  write("range", "Illustrative range: " + spot.wins + " equally weighted entries you beat and " + spot.losses + " that beat you. These are grouped range entries, not suit-by-suit combinations.");
   byId("tournament-context").hidden = !isTournament;
   if (isTournament) {
     write("hero-stack", spot.hero + " bb");
@@ -439,7 +483,7 @@ const labFieldMeta = {
   bet: { label: "Bet to call", unit: " bb", error: "Enter a bet from 0.01 to 1,000,000 bb." },
   equity: { label: "Win chance", unit: "%", error: "Enter a win chance from 0% to 100%." },
   hero: { label: "Your stack", unit: " bb", error: "Enter your stack from 0.01 to 1,000,000 bb." },
-  villain: { label: "Bettor behind", unit: " bb", error: "Enter a stack from 0 to 1,000,000 bb." },
+  villain: { label: "Opponent behind", unit: " bb", error: "Enter a stack from 0 to 1,000,000 bb." },
   third: { label: "Third player", unit: " bb", error: "Enter a stack from 0.01 to 1,000,000 bb." },
   payouts: { label: "Payouts" },
 };
@@ -452,7 +496,7 @@ function labValue(key) {
   return byId("lab-" + key).valueAsNumber;
 }
 
-function labEv(value, unit) {
+function signedEv(value, unit) {
   if (Math.abs(value) < 1e-9) return "0.00 " + unit;
   const sign = value < 0 ? "−" : "+";
   const amount = Math.abs(value);
@@ -547,7 +591,7 @@ function renderLab(resetBaseline = false) {
   const chipEV = equity * finalPot - bet;
   const chipAction = bestAction(chipEV);
   write("lab-chip-threshold", percent(threshold));
-  write("lab-chip-ev", labEv(chipEV, "bb"));
+  write("lab-chip-ev", signedEv(chipEV, "bb"));
   write("lab-chip-detail", "Call " + bet + " bb into a final pot of " + finalPot.toLocaleString(undefined, { maximumFractionDigits: 6 }) +
     " bb. Divide the call by the final pot for the chip threshold. Call EV is your win chance × the final pot, minus the call.");
 
@@ -563,10 +607,10 @@ function renderLab(resetBaseline = false) {
     payoutAction = bestAction(icm.delta);
     icmThreshold = icm.threshold;
     const premium = 100 * (icm.threshold - threshold);
-    const verdict = { call: "Call", fold: "Fold", either: "Either action" };
-    write("lab-takeaway", verdict[chipAction] + " by chip odds. " + verdict[payoutAction] + " by payouts.");
+    const verdict = { call: "Call", fold: "Fold", either: "Break even" };
+    write("lab-takeaway", verdict[payoutAction] + " by ICM · " + verdict[chipAction] + " by chip odds");
     write("lab-icm-threshold", percent(icm.threshold));
-    write("lab-icm-ev", labEv(icm.delta, "pp"));
+    write("lab-icm-ev", signedEv(icm.delta, "pp"));
     write("lab-premium", Math.abs(premium) < 0.005
       ? "The payout model gives the same break-even win chance as chip odds here."
       : "Payouts " + (premium > 0 ? "raise" : "lower") +
@@ -622,12 +666,11 @@ function renderLab(resetBaseline = false) {
   const afterThreshold = isTournament ? icmThreshold : threshold;
   const flipped = beforeAction !== afterAction;
   const thresholdNote = percent(beforeThreshold) !== percent(afterThreshold)
-    ? " — " + (isTournament ? "ICM " : "") + "break-even moved from " + percent(beforeThreshold) + " to " + percent(afterThreshold) + "."
-    : ".";
-  const summary = flipped
-    ? (isTournament ? "Payout call flipped from " : "Flipped from ") + actionLabel[beforeAction] + " to " + actionLabel[afterAction] + " after changing " + changesText + thresholdNote
-    : (isTournament ? "Still " + actionLabel[afterAction] + " by payouts" : "Still " + actionLabel[afterAction]) + " after changing " + changesText + thresholdNote;
-  write("lab-diff", summary);
+    ? " · Break-even " + percent(beforeThreshold) + " → " + percent(afterThreshold)
+    : "";
+  const actionNote = flipped ? actionLabel[beforeAction] + " → " + actionLabel[afterAction] : "Still " + actionLabel[afterAction];
+  const model = isTournament ? "ICM " : "";
+  write("lab-diff", model + actionNote + " · " + changesText + thresholdNote);
   byId("lab-diff").hidden = false;
   byId("lab-status").classList.toggle("lab-status-flipped", flipped);
 }

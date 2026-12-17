@@ -230,8 +230,11 @@
     if (hand && (!hand.awards || cashOrTournamentEnded())) return;
     if (hand) table.stacks = hand.players.map(({ stack }) => table.format === "cash" && stack === 0 ? 200 : stack);
     table.number += 1;
-    table.button = Holdem.orderAfter(table.stacks.map((stack, seat) => ({ stack, seat })), table.button)
-      .find(({ stack }) => stack > 0).seat;
+    const seats = table.stacks.map((stack, seat) => ({ stack, seat }));
+    const headsUp = hand && seats.filter(({ stack }) => stack > 0).length === 2;
+    // Heads-up, the big blind advances from its previous seat. The other survivor gets the button.
+    const liveSeats = Holdem.orderAfter(seats, headsUp ? hand.bigBlind : table.button).filter(({ stack }) => stack > 0);
+    table.button = liveSeats[headsUp ? 1 : 0].seat;
     const blind = table.format === "cash" ? 2 : levels[Math.min(levels.length - 1, Math.floor((table.number - 1) / 4))];
     decisions = [];
     hand = Holdem.begin(table.stacks, table.button, blind);

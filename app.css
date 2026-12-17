@@ -27,6 +27,7 @@ h2 { font-size: 1.2rem; line-height: 1.3; letter-spacing: -.02em; }
 .muted { color: var(--muted); }
 .restore-warning { margin-top: .75rem; padding: .6rem .75rem; border-left: 3px solid #f0ca87; border-radius: .25rem; background: #332a20; color: #fce6c5; }
 .restore-warning:empty { display: none; }
+.progress-conflict { position: sticky; z-index: 2; bottom: .5rem; }
 .study-nav { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem; }
 .study-nav > button { white-space: nowrap; }
 .lab-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 1rem; }
@@ -55,8 +56,13 @@ h2 { font-size: 1.2rem; line-height: 1.3; letter-spacing: -.02em; }
 @media (max-width: 44rem) {
   .lab-grid { grid-template-columns: minmax(0, 1fr); }
 }
-@media (max-width: 44rem) and (min-height: 42rem) {
-  .lab-status { position: sticky; z-index: 2; top: .35rem; }
+@media (max-width: 44rem) and (min-height: 20rem) {
+  .lab-status { position: sticky; z-index: 2; top: .25rem; padding: .4rem .55rem; }
+  .lab-status-row { flex-wrap: nowrap; gap: .4rem; }
+  .lab-takeaway { font-size: .95rem; line-height: 1.3; }
+  .lab-diff { line-height: 1.3; overflow-wrap: anywhere; }
+  .lab-reset { font-size: .8rem; padding-inline: .5rem; }
+  .lab-field :is(input, select) { scroll-margin-top: 10rem; }
 }
 .layout { display: grid; grid-template-columns: minmax(0, 2.35fr) minmax(15.75rem, 1fr); gap: 1rem; align-items: start; }
 .sidebar { grid-column: 2; grid-row: 1; display: grid; gap: 1rem; }
@@ -101,6 +107,7 @@ h2 { font-size: 1.2rem; line-height: 1.3; letter-spacing: -.02em; }
 .card.red { color: #a1263d; }
 .card-suit { align-self: flex-end; font-size: 1.22em; }
 .numbers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .55rem 1rem; }
+.table-numbers { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .table-numbers, .decision, .feedback { padding: 1rem 1.15rem; }
 .table-numbers { border-bottom: 1px solid var(--line); }
 dt { color: var(--muted); font-size: .8rem; }
@@ -152,6 +159,7 @@ progress::-moz-progress-bar { background: var(--accent); border-radius: 1rem; }
   .felt { justify-content: flex-start; gap: .65rem; padding: .75rem .7rem; }
   .label { margin-bottom: .3rem; }
   .table-numbers, .decision, .feedback { padding: .65rem .9rem; }
+  .table-numbers { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .tournament-context { padding: .55rem .9rem; }
   .stack-note, .payouts { margin-top: .35rem; }
   .decision p { margin-bottom: .55rem; }
