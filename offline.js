@@ -2,8 +2,9 @@
 
 const scope = self.registration.scope;
 const cachePrefix = "poker-study-lab:" + scope + ":";
-const cacheName = cachePrefix + "8";
-const files = ["./", "app.css", "trainer.js", "holdem.js", "simulator.js", "app.webmanifest", "icon-192.png", "icon-512.png"];
+const cacheName = cachePrefix + "13";
+const files = ["./", "app.css", "trainer.js", "holdem.js", "poker-math.js", "coach.js", "simulator.js", "app.webmanifest",
+  "icon-192.png", "icon-512.png"];
 const assets = new Set(files.map((file) => new URL(file, scope).href));
 
 self.addEventListener("install", (event) => {

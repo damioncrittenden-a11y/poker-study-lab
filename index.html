@@ -5,9 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#10181c">
   <title>Poker Study Lab</title>
+  <link rel="icon" href="icon-192.png">
   <link rel="stylesheet" href="app.css">
+  <script src="poker-math.js" defer></script>
   <script src="trainer.js" defer></script>
   <script src="holdem.js" defer></script>
+  <script src="coach.js" defer></script>
   <script src="simulator.js" defer></script>
 </head>
 <body>
@@ -30,6 +33,11 @@
     <div class="intro">
       <h1>River fundamentals</h1>
       <p id="mode-description" class="muted" aria-live="polite"></p>
+      <div id="source-picker" class="format-picker source-picker" role="group" aria-label="Which hands to practise">
+        <button type="button" data-source="fixed" aria-pressed="true">Fixed drills</button>
+        <button type="button" data-source="fresh" aria-pressed="false">Fresh hands</button>
+        <button type="button" data-source="skills" aria-pressed="false">Skills check</button>
+      </div>
       <p id="restore-warning" class="restore-warning" role="status"></p>
     </div>
     <div class="layout">
@@ -66,6 +74,7 @@
           <div class="decision">
             <p id="review-prompt" class="muted" hidden>The range changed. Use the same pot and stack information to decide again.</p>
             <p id="range"></p>
+            <button id="guess" class="quiet guess" type="button" aria-pressed="false" hidden>I’m guessing</button>
             <div class="actions">
               <button id="fold" class="quiet" type="button">Fold</button>
               <button id="call" class="primary" type="button">Call</button>
@@ -93,13 +102,20 @@
             <button id="inspect-spot" class="quiet" type="button">Explore this spot</button>
           </div>
         </section>
+        <section id="saved" class="feedback" aria-labelledby="saved-title" hidden>
+          <h2 id="saved-title" tabindex="-1">Answer saved</h2>
+          <p class="muted">Results show after the last hand.</p>
+          <div class="summary-actions">
+            <button id="saved-next" class="primary" type="button"><span id="saved-next-label">Next hand</span> <span aria-hidden="true">→</span></button>
+          </div>
+        </section>
       </section>
       <aside id="session-sidebar" class="sidebar" aria-label="Session information">
         <section class="side-panel" aria-labelledby="session-title">
           <h2 id="session-title">Your session</h2>
           <p id="progress"></p>
-          <progress id="progress-bar" aria-label="Decisions answered"></progress>
-          <dl class="numbers side-numbers">
+          <div id="progress-bar" class="progress" role="progressbar" aria-label="Decisions answered" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0"><span id="progress-fill" class="progress-fill"></span></div>
+          <dl id="side-score" class="numbers side-numbers">
             <div><dt>Best decisions</dt><dd id="correct"></dd></div>
             <div><dt>EV given up</dt><dd id="lost"></dd></div>
           </dl>
@@ -125,9 +141,35 @@
           <button id="review-done" class="primary" type="button" hidden>Back to session score</button>
         </div>
       </section>
+      <section id="skills-home" class="table-panel summary" aria-labelledby="skills-title" hidden>
+        <h2 id="skills-title" tabindex="-1">Your river skills</h2>
+        <ul id="skills-list" class="skill-list"></ul>
+        <p id="skills-intro"></p>
+        <div class="summary-actions">
+          <button id="skills-take" class="primary" type="button">Take the check</button>
+          <button id="skills-review" class="quiet" type="button" hidden>Review due skills</button>
+          <button id="skills-resume" class="primary" type="button" hidden>Resume</button>
+        </div>
+        <p class="muted">Not covered: preflop, board texture, bet sizing, turn play.</p>
+        <div id="skills-past" hidden>
+          <h3>Past checks</h3>
+          <ul id="skills-history" class="skill-history"></ul>
+          <p class="muted">A handful of hands is a small sample.</p>
+        </div>
+      </section>
+      <section id="skills-result" class="table-panel summary" aria-labelledby="result-title" hidden>
+        <h2 id="result-title" tabindex="-1">Check result</h2>
+        <p id="result-total"></p>
+        <ul id="result-list" class="skill-list"></ul>
+        <div class="summary-actions">
+          <button id="see-missed" class="primary" type="button" hidden>See what you missed</button>
+          <button id="result-done" class="quiet" type="button">Back to skills</button>
+        </div>
+      </section>
       <section id="pack-error" class="table-panel summary" aria-labelledby="pack-error-title" hidden>
         <h2 id="pack-error-title" tabindex="-1" aria-describedby="pack-error-help"></h2>
         <p id="pack-error-help" class="muted">This drill pack contains invalid data. You can switch to the other format.</p>
+        <button id="redeal" class="primary" type="button" hidden>Deal new hands</button>
       </section>
     </div>
     <p id="progress-conflict" class="restore-warning progress-conflict" role="status"></p>
@@ -193,7 +235,7 @@
               </select>
             </label>
           </fieldset>
-          <p id="lab-assumptions" class="muted">Enter your own win estimate. The hand ends on this decision, with no ties or additional rake.</p>
+          <p id="lab-assumptions" class="muted">Enter your own win estimate. The hand ends on this decision, with no additional rake. If ties are possible, count each as half a win.</p>
         </form>
         <section class="table-panel lab-panel lab-result" aria-labelledby="lab-result-title">
           <h2 id="lab-result-title">What makes the call pay?</h2>
@@ -232,7 +274,33 @@
             </select>
           </label>
         </div>
-        <p class="muted">Cash stacks start at 100 bb. Single-table tournaments start at 40 bb and blinds rise every four hands. This table stays in the open tab.</p>
+        <div class="lab-fields">
+          <label class="lab-field">Opponents
+            <select id="sim-style">
+              <option value="standard" selected>Standard (default)</option>
+              <option value="mixed">Table Pace mix · one style per seat</option>
+              <option value="rock">Careful · Moss</option>
+              <option value="station">Calls a lot · Pip</option>
+              <option value="shark">Sharp · Vega</option>
+              <option value="maniac">Wild · Blaze</option>
+              <option value="regular">Steady · Juno</option>
+              <option value="custom">Choose per seat</option>
+            </select>
+          </label>
+          <label id="sim-level-field" class="lab-field" hidden>Style level
+            <select id="sim-level">
+              <option value="easy">Easy</option>
+              <option value="medium" selected>Medium</option>
+              <option value="hard">Hard</option>
+            </select>
+          </label>
+        </div>
+        <p id="sim-style-note" class="muted" hidden></p>
+        <fieldset id="sim-seat-styles" hidden>
+          <legend>Opponent style by seat</legend>
+          <div id="sim-seat-fields" class="lab-fields"></div>
+        </fieldset>
+        <p class="muted">Cash stacks start at 100 bb. Single-table tournaments start at 40 bb and blinds rise every four hands. After each hand a coach grades your biggest decision. This table stays in the open tab.</p>
         <button class="primary" type="submit">Deal first hand</button>
       </form>
       <div id="sim-game" class="sim-grid" hidden>
@@ -285,6 +353,17 @@
             <p id="sim-result-line"></p>
             <ul id="sim-awards" class="math-steps"></ul>
             <p id="sim-result-note" class="muted"></p>
+            <p id="sim-noticed" class="sim-noticed" role="status" hidden></p>
+            <section id="sim-coach" class="sim-coach" aria-labelledby="sim-coach-verdict" hidden>
+              <p class="label">Coach · your biggest decision</p>
+              <h3 id="sim-coach-verdict" class="sim-coach-verdict"></h3>
+              <p id="sim-coach-sentence" aria-live="polite"></p>
+              <details id="sim-coach-math" class="technical-details">
+                <summary>Show the math</summary>
+                <ul id="sim-coach-lines" class="math-steps muted"></ul>
+              </details>
+              <p class="muted sim-coach-note">Estimated from what you could see then, against how this table’s simulated opponents play. A teaching heuristic, not a solver.</p>
+            </section>
             <details id="sim-debrief" class="technical-details">
               <summary>Review your decisions</summary>
               <ul id="sim-decision-list" class="math-steps muted"></ul>
@@ -296,6 +375,12 @@
         <aside class="side-panel" aria-labelledby="sim-seats-title">
           <h2 id="sim-seats-title">Players</h2>
           <ol id="sim-seats" class="sim-seats"></ol>
+          <section id="sim-tally" class="sim-tally" aria-labelledby="sim-tally-title" hidden>
+            <h2 id="sim-tally-title">Coach tally</h2>
+            <p id="sim-tally-line" class="muted"></p>
+            <p id="sim-tally-misses-title" class="label" hidden>Costliest misses at this table</p>
+            <ol id="sim-tally-misses" class="math-steps muted" aria-labelledby="sim-tally-misses-title"></ol>
+          </section>
           <details id="sim-action-log" class="technical-details">
             <summary>Hand history</summary>
             <ol id="sim-history-list" class="math-steps muted"></ol>
@@ -307,7 +392,13 @@
           </details>
         </aside>
       </div>
+      <div class="sim-habits">
+        <p class="muted">Medium and Hard style opponents learn your habits across hands and tables, kept in this browser.</p>
+        <button id="sim-forget" class="quiet" type="button">Reset what the bots know</button>
+        <p id="sim-forget-note" class="muted" role="status"></p>
+      </div>
     </section>
+    <div id="chip-layer" class="chip-layer" aria-hidden="true"></div>
     <noscript><p>Enable JavaScript in your browser to run the trainer.</p></noscript>
   </main>
 </body>
