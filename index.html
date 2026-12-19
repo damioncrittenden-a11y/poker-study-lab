@@ -27,6 +27,7 @@
         </div>
         <button id="toggle-lab" class="quiet" type="button">Decision Lab</button>
         <button id="toggle-simulator" class="quiet" type="button">Full hands</button>
+        <button id="toggle-preflop" class="quiet" type="button">Preflop</button>
       </div>
     </header>
     <div id="practice-view">
@@ -397,6 +398,60 @@
         <button id="sim-forget" class="quiet" type="button">Reset what the bots know</button>
         <p id="sim-forget-note" class="muted" role="status"></p>
       </div>
+    </section>
+    <section id="preflop" class="preflop" aria-labelledby="pre-title" hidden>
+      <div class="intro">
+        <h1 id="pre-title" tabindex="-1">Preflop trainer</h1>
+        <div class="format-picker source-picker" role="group" aria-label="Your seat">
+          <button type="button" data-preseat="btn" aria-pressed="true">Button</button>
+          <button type="button" data-preseat="bb" aria-pressed="false">Big blind</button>
+        </div>
+        <p id="pre-assumptions" class="muted"></p>
+        <p class="muted">Approximate ranges, written for study. Not solver output and not a published chart.</p>
+        <p class="muted">Rounds mix the answers evenly; at a real table folds are far more common.</p>
+        <p id="pre-warning" class="restore-warning" role="status"></p>
+      </div>
+      <div class="table-panel">
+        <div id="pre-exercise">
+          <div class="spot-header"><h2 id="pre-hand-title" tabindex="-1"></h2></div>
+          <div class="felt">
+            <div class="card-group">
+              <span class="label">Your hand</span>
+              <div id="pre-cards" class="cards"></div>
+            </div>
+          </div>
+          <div id="pre-decision" class="decision">
+            <div class="actions">
+              <button id="pre-fold" class="quiet" type="button">Fold</button>
+              <button id="pre-call" class="quiet" type="button">Call</button>
+              <button id="pre-raise" class="quiet" type="button">Raise to 2.5 bb</button>
+            </div>
+          </div>
+          <section id="pre-feedback" class="feedback" aria-labelledby="pre-verdict" hidden>
+            <h2 id="pre-verdict" tabindex="-1"></h2>
+            <p id="pre-yours"></p>
+            <p id="pre-reason"></p>
+            <details id="pre-math" class="technical-details">
+              <summary>Show the math</summary>
+              <ul id="pre-math-steps" class="math-steps"></ul>
+            </details>
+            <details id="pre-chart" class="technical-details pre-chart">
+              <summary>See the chart</summary>
+              <div id="pre-chart-body"></div>
+            </details>
+            <button id="pre-next" class="primary" type="button">Next</button>
+          </section>
+        </div>
+        <section id="pre-summary" class="summary" aria-labelledby="pre-summary-title" hidden>
+          <h2 id="pre-summary-title" tabindex="-1">Round complete</h2>
+          <p id="pre-score"></p>
+          <ul id="pre-misses" class="skill-list"></ul>
+          <p id="pre-total"></p>
+          <button id="pre-new" class="primary" type="button">New round</button>
+        </section>
+      </div>
+      <p id="pre-conflict" class="restore-warning progress-conflict" role="status"></p>
+      <p id="pre-save" class="muted"></p>
     </section>
     <div id="chip-layer" class="chip-layer" aria-hidden="true"></div>
     <noscript><p>Enable JavaScript in your browser to run the trainer.</p></noscript>

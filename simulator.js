@@ -423,6 +423,10 @@
     byId("decision-lab").hidden = true;
     byId("toggle-lab").hidden = true;
     text("toggle-lab", "Decision Lab");
+    byId("preflop").hidden = true;
+    byId("toggle-preflop").hidden = true;
+    text("toggle-preflop", "Preflop");
+    byId("toggle-simulator").hidden = false; // hidden if the preflop view was open
     dealer.hidden = false;
     Motion.enter(dealer);
     text("toggle-simulator", "Back to drills");
@@ -440,6 +444,7 @@
     Motion.enter(byId("practice-view"));
     byId("practice-formats").hidden = false;
     byId("toggle-lab").hidden = false;
+    byId("toggle-preflop").hidden = false;
     text("toggle-lab", "Decision Lab");
     text("toggle-simulator", "Full hands");
     byId("toggle-simulator").focus();

@@ -1119,7 +1119,207 @@ const PokerMath = (() => {
     return bet * 4 <= pot * 3 ? "cash-medium" : "cash-big";
   }
 
+  // ---- preflop trainer: six-max, button against big blind ------------------------------
+
+  // Approximate ranges, written for study. Not solver output and not a published chart.
+  // Rows and columns run A..2: the diagonal is pairs, above it suited, below it offsuit.
+  // Button: R raise, f fold, m close. Big blind: T 3-bet, c call, f fold; close codes are
+  // a (fold or call), b (call or 3-bet) and x (any of the three).
+  const preflop = (() => {
+    const VERSION = 1;
+
+    const CHARTS = Object.freeze({
+      btn: Object.freeze([
+        "RRRRRRRRRRRRR",
+        "RRRRRRRRRRRmm",
+        "RRRRRRRRRRmmm",
+        "RRRRRRRRmmmff",
+        "RRRRRRRRmffff",
+        "RRRmmRRRmffff",
+        "RmmmmmRRRmfff",
+        "RmffffmRRRmff",
+        "RmfffffmRRRmf",
+        "RmffffffmRRRm",
+        "RffffffffmRmf",
+        "mffffffffffRf",
+        "mfffffffffffR",
+      ]),
+      bb: Object.freeze([
+        "TTTbbccccbbcc",
+        "TTbbcccccccaa",
+        "bbTbccccccaaa",
+        "bbcTbcccaaaaa",
+        "bcccbcccaaaaa",
+        "cccccbcccaaaa",
+        "caaaaaccccaaa",
+        "caaaaaacccaaa",
+        "aaaaaaaacccaa",
+        "xaaaaaaaaccca",
+        "xaaffffffacaa",
+        "aafffffffffca",
+        "aaffffffffffc",
+      ]),
+    });
+
+    const ACTIONS = { btn: ["fold", "raise"], bb: ["fold", "call", "raise"] };
+    const CODE_ACTIONS = {
+      R: ["raise"], T: ["raise"], c: ["call"], f: ["fold"],
+      m: ["fold", "raise"], a: ["fold", "call"], b: ["call", "raise"], x: ["fold", "call", "raise"],
+    };
+    // Each round of ten mixes the answers evenly; a real table folds far more often.
+    const ROUND = { btn: [["raise", 5], ["fold", 5]], bb: [["call", 4], ["fold", 3], ["raise", 3]] };
+    const facts = Object.freeze({ btnFoldsNeeded: 2.5 / 4, bbBreakEven: 1.5 / 5.5 });
+
+    function chartOf(seat) {
+      if (seat !== "btn" && seat !== "bb") throw new RangeError(`Not a seat: ${seat}`);
+      return CHARTS[seat];
+    }
+
+    /** The class in a chart cell, row and column counted from the ace. */
+    const cellClass = (row, col) => CLASS_GRID[(12 - row) * 13 + (12 - col)];
+
+    /** The chart letter of a class (object or name) for a seat. */
+    function code(seat, cls) {
+      const { hi, lo, suited, pair } = asClass(cls);
+      const upper = suited || pair;
+      return chartOf(seat)[14 - (upper ? hi : lo)][14 - (upper ? lo : hi)];
+    }
+
+    function allowed(letter) {
+      if (!Object.prototype.hasOwnProperty.call(CODE_ACTIONS, letter)) throw new RangeError(`Not a chart code: ${letter}`);
+      return CODE_ACTIONS[letter].slice();
+    }
+
+    /** The single right action, or null for a close cell. */
+    function clearAnswer(seat, cls) {
+      const actions = allowed(code(seat, cls));
+      return actions.length === 1 ? actions[0] : null;
+    }
+
+    function isEdge(chart, row, col) {
+      for (let r = row - 1; r <= row + 1; r += 1) {
+        for (let c = col - 1; c <= col + 1; c += 1) {
+          if (r >= 0 && r < 13 && c >= 0 && c < 13 && chart[r][c] !== chart[row][col]) return true;
+        }
+      }
+      return false;
+    }
+
+    /** Ten clear hands {name, cards, answer}, the same for the same seat and seed. */
+    function deal(seat, seed) {
+      const chart = chartOf(seat);
+      const random = rng(seedFrom(`preflop ${VERSION} ${seat} ${seed}`));
+      const hands = [];
+      for (const [answer, count] of ROUND[seat]) {
+        const pool = [];
+        for (let row = 0; row < 13; row += 1) {
+          for (let col = 0; col < 13; col += 1) {
+            const cls = cellClass(row, col);
+            if (clearAnswer(seat, cls) !== answer) continue;
+            pool.push({ cls, weight: cls.combos * (isEdge(chart, row, col) ? 3 : 1) });
+          }
+        }
+        for (let n = 0; n < count; n += 1) {
+          let target = random() * pool.reduce((sum, entry) => sum + entry.weight, 0);
+          let at = 0;
+          while (at < pool.length - 1 && target >= pool[at].weight) { target -= pool[at].weight; at += 1; }
+          const [{ cls }] = pool.splice(at, 1);
+          const cards = cls.cards[(random() * cls.cards.length) | 0].slice();
+          hands.push({ name: cls.name, cards, answer });
+        }
+      }
+      for (let i = hands.length - 1; i > 0; i -= 1) {
+        const j = (random() * (i + 1)) | 0;
+        [hands[i], hands[j]] = [hands[j], hands[i]];
+      }
+      return hands;
+    }
+
+    /** hand: a dealt hand, a class or a class name. Close hands are never graded. */
+    function grade(seat, hand, action) {
+      chartOf(seat);
+      if (!ACTIONS[seat].includes(action)) throw new RangeError(`Not an action for ${seat}: ${action}`);
+      const name = typeof hand === "string" ? hand : hand.name;
+      const answer = clearAnswer(seat, name);
+      if (answer === null) throw new RangeError(`Close hand, not graded: ${name}`);
+      return { right: action === answer, answer };
+    }
+
+    /** The button's opening range as weighted combos for equity(); close hands count half. */
+    function buttonRange() {
+      return classes.flatMap((cls) => {
+        const letter = code("btn", cls);
+        const weight = letter === "R" ? 1 : letter === "m" ? 0.5 : 0;
+        return weight ? cls.cards.map((cards) => ({ cards: cards.slice(), weight })) : [];
+      });
+    }
+
+    /** Share of the pot at showdown against buttonRange(); one figure per hand class. */
+    function rawEquity(cards) {
+      const cls = classOf(cards[0], cards[1]);
+      return equity(cls.cards[0], [], [buttonRange()], { trials: 20000, rng: rng(seedFrom(cls.name)) }).equity;
+    }
+
+    // One sentence per seat, answer and hand type; each must hold for every hand dealt under it.
+    const REASONS = {
+      btn: {
+        raise: {
+          pair: "A pair is already a made hand before the flop, and with only the blinds left to act that is strong enough to raise.",
+          suitedAce: "You hold an ace with a card of the same suit, so you have the top card and a chance at the highest flush in that suit; raise.",
+          offsuitAce: "Your ace is the highest card and makes it harder for the blinds to hold one, so this is good enough to raise.",
+          suitedClose: "The cards share a suit and sit close together, so they can make both flushes and straights; raise, which can also win the blinds at once.",
+          suitedOther: "Sharing a suit lets this hand make a flush as well as pair its higher card, and with only the blinds left that is enough to raise.",
+          bigOffsuit: "Both cards are high, so they can make good pairs and straights, which is enough to raise with only the blinds left to act.",
+          middleOffsuit: "A high card with a middling side card is still good enough to raise when only the blinds are left to act.",
+        },
+        fold: {
+          suitedClose: "They share a suit and sit close together, but both cards are so low that the pairs and flushes they make are easy to beat; fold.",
+          suitedOther: "Sharing a suit helps a little, but the lower card is small and this hand is too weak to raise; fold.",
+          weakOffsuit: "The cards are different suits and the lower one is small, so there is too little here to raise; fold.",
+        },
+      },
+      bb: {
+        raise: {
+          pair: "A big pair is one of the strongest starting hands, so re-raise and build the pot with it.",
+          suitedAce: "An ace with a big card of the same suit can make strong top pairs and the highest flush in that suit, so re-raise.",
+          offsuitAce: "Ace and king are the two highest cards, so a pair made with either one is very strong; re-raise.",
+        },
+        call: {
+          pair: "With chips already in the pot a pair is worth a call, but a middle or small pair is not strong enough here to re-raise.",
+          suitedAce: "An ace with a card of the same suit can make the highest flush in that suit, so call, but the side card is not big enough to re-raise for strength.",
+          offsuitAce: "An ace is worth a call at this price, but with this side card you can easily be behind a bigger ace, so do not re-raise.",
+          suitedClose: "The cards share a suit and sit close together, so they can make straights and flushes, which is worth a call at this price.",
+          suitedOther: "Sharing a suit lets this hand make a flush as well as pairs, and with chips already in the pot that is worth a call.",
+          bigOffsuit: "Two high cards can make good pairs and straights, which is worth a call at this price but not enough to re-raise.",
+          middleOffsuit: "These cards are different suits but both fairly high, so with chips already in the pot they are worth a call, not a re-raise.",
+        },
+        fold: {
+          weakOffsuit: "The cards are different suits, the lower one is small and you would act first after the flop, so fold even at this price.",
+        },
+      },
+    };
+
+    function handType({ hi, lo, pair, suited }) {
+      if (pair) return "pair";
+      if (hi === 14) return suited ? "suitedAce" : "offsuitAce";
+      if (suited) return hi - lo <= 2 ? "suitedClose" : "suitedOther";
+      if (lo >= 10) return "bigOffsuit";
+      return lo === 9 ? "middleOffsuit" : "weakOffsuit";
+    }
+
+    function reason(seat, cls, answer) {
+      const found = asClass(cls);
+      if (clearAnswer(seat, found) !== answer) throw new RangeError(`Not the answer for ${found.name}: ${answer}`);
+      return REASONS[seat][answer][handType(found)];
+    }
+
+    return Object.freeze({
+      VERSION, CHARTS, cellClass, code, allowed, deal, grade, buttonRange, rawEquity, facts, reason,
+    });
+  })();
+
   return {
+    preflop,
     cashMath, payoutOptions, payoutEquity, tournamentDecision, tournamentMath, skillOf,
     CLEAR_LIMITS, MAX_ATTEMPTS, GENERATOR_VERSION, TEMPLATES, templateLabel, spotSeed, generateSpot, rangeFor, scoreRange, reviewSpot,
     RANKS, SUITS, rng, seedFrom, cardIndex, cardNames: CARD_NAMES.slice(),

@@ -1410,6 +1410,8 @@ function showLab(returnTo, resetBaseline = false) {
     toggleSimulator.hidden = true;
     toggleSimulator.textContent = "Full hands";
   }
+  hidePreflop();
+  byId("toggle-lab").hidden = false; // hidden if the preflop view was open
   byId("decision-lab").hidden = false;
   Motion.enter(byId("decision-lab"));
   write("toggle-lab", "Back to drills");
@@ -1429,6 +1431,7 @@ byId("toggle-lab").addEventListener("click", () => {
   byId("practice-formats").hidden = false;
   const toggleSimulator = byId("toggle-simulator");
   if (toggleSimulator) toggleSimulator.hidden = false;
+  byId("toggle-preflop").hidden = false;
   Motion.enter(byId("practice-view"));
   write("toggle-lab", "Decision Lab");
   byId(labReturnFocus).focus();
@@ -1497,3 +1500,326 @@ const initialHeading = render();
 requestAnimationFrame(() => byId("progress-bar").classList.add("is-moving"));
 if (initialHeading === "pack-error-title") byId(initialHeading).focus();
 prepareOffline();
+
+// ==== Preflop trainer: six-max, button against big blind ===============================
+// The charts, the dealer and the grading are PokerMath.preflop; this block is the screen and its
+// saved record. It reads and writes its own key only.
+
+const preKey = "poker-study-lab-preflop-v1";
+const preSize = 10;
+const preSeats = ["btn", "bb"];
+const preSeatNames = { btn: "Button", bb: "Big blind" };
+const preSeatActions = { btn: ["fold", "raise"], bb: ["fold", "call", "raise"] };
+const preLabels = {
+  btn: { fold: "Fold", raise: "Raise to 2.5 bb" },
+  bb: { fold: "Fold", call: "Call", raise: "3-bet to 11 bb" },
+};
+const preAssumptions = {
+  btn: "6-max cash, 100 bb, no ante, rake not counted. Folded to you on the button: raise to 2.5 bb or fold (limping is left out).",
+  bb: "6-max cash, 100 bb, no ante, rake not counted. The button raised to 2.5 bb and the small blind folded.",
+};
+// Each chart code: the mark in the cell and what the legend says about it.
+const preMarks = {
+  btn: { R: ["R", "Raise"], f: ["F", "Fold"], m: ["R/F", "Close: raise or fold. Never asked."] },
+  bb: {
+    T: ["3B", "3-bet"], c: ["C", "Call"], f: ["F", "Fold"],
+    a: ["F/C", "Close: fold or call. Never asked."],
+    b: ["C/3B", "Close: call or 3-bet. Never asked."],
+    x: ["any", "Close: any of the three. Never asked."],
+  },
+};
+const preUnreadable = "Saved preflop progress couldn’t be read. Preflop starts again.";
+const preStale = "The preflop charts have changed, so unfinished rounds were dropped. Your totals are kept.";
+
+const preState = {
+  seat: "btn",
+  rounds: { btn: null, bb: null },
+  totals: { btn: { right: 0, answered: 0 }, bb: { right: 0, answered: 0 } },
+};
+// The hand on screen for each seat (10 is the summary). Not saved: a reload goes to the next unanswered one.
+const prePosition = { btn: 0, bb: 0 };
+const preDeals = {};
+const preEquities = new Map();
+const preSeatButtons = [...document.querySelectorAll("[data-preseat]")];
+let preWarning = "";
+let preSaved;
+let preAvailable = false;
+let preConflict = false;
+
+function validPreTotal(total) {
+  return Boolean(total) && Number.isSafeInteger(total.right) && Number.isSafeInteger(total.answered) &&
+    total.right >= 0 && total.right <= total.answered;
+}
+
+function validPreRound(seat, round) {
+  return Boolean(round) && Number.isSafeInteger(round.seed) && round.seed >= 0 &&
+    Array.isArray(round.answers) && round.answers.length <= preSize &&
+    round.answers.every((action) => preSeatActions[seat].includes(action));
+}
+
+function restorePre() {
+  let raw;
+  try {
+    raw = localStorage.getItem(preKey);
+    preSaved = raw;
+    preAvailable = Boolean(navigator.locks);
+  } catch {
+    return;
+  }
+  if (raw === null) return;
+  let saved;
+  try {
+    saved = JSON.parse(raw);
+  } catch {
+    preWarning = preUnreadable;
+    return;
+  }
+  const keepTotal = (seat) => {
+    const { right, answered } = saved.totals[seat];
+    preState.totals[seat] = { right, answered };
+  };
+  if (Number.isSafeInteger(saved?.version) && saved.version !== PokerMath.preflop.VERSION) {
+    preWarning = preStale;
+    if (preSeats.includes(saved.seat)) preState.seat = saved.seat;
+    for (const seat of preSeats) if (validPreTotal(saved.totals?.[seat])) keepTotal(seat);
+    return;
+  }
+  const readable = saved?.version === PokerMath.preflop.VERSION && preSeats.includes(saved.seat) &&
+    preSeats.every((seat) => validPreTotal(saved.totals?.[seat]) &&
+      (saved.rounds?.[seat] === null || validPreRound(seat, saved.rounds?.[seat])));
+  if (!readable) {
+    preWarning = preUnreadable;
+    return;
+  }
+  preState.seat = saved.seat;
+  for (const seat of preSeats) {
+    keepTotal(seat);
+    const round = saved.rounds[seat];
+    preState.rounds[seat] = round && { seed: round.seed, answers: [...round.answers] };
+    prePosition[seat] = round ? round.answers.length : 0;
+  }
+}
+
+async function savePre() {
+  if (preConflict || preSaved === undefined || !navigator.locks) return;
+  try {
+    await navigator.locks.request(preKey, () => {
+      if (preConflict || localStorage.getItem(preKey) !== preSaved) {
+        preConflict = true;
+        preAvailable = false;
+        return;
+      }
+      const raw = JSON.stringify({ version: PokerMath.preflop.VERSION, ...preState });
+      localStorage.setItem(preKey, raw);
+      preSaved = raw;
+      preAvailable = true;
+    });
+  } catch {
+    preAvailable = false;
+  }
+  renderPreStatus();
+}
+
+function renderPreStatus() {
+  write("pre-warning", preWarning);
+  write("pre-conflict", preConflict
+    ? "Preflop progress changed in another tab. This tab’s answers can’t be saved. Reload to resume saved progress."
+    : "");
+  write("pre-save", preAvailable ? "Progress stays in this browser." : "Progress stays in this tab until it closes or refreshes.");
+}
+
+function newPreRound(seat) {
+  const [seed] = crypto.getRandomValues(new Uint32Array(1));
+  preState.rounds[seat] = { seed, answers: [] };
+  prePosition[seat] = 0;
+}
+
+function preHands(seat) {
+  const { seed } = preState.rounds[seat];
+  if (preDeals[seat]?.seed !== seed) preDeals[seat] = { seed, hands: PokerMath.preflop.deal(seat, seed) };
+  return preDeals[seat].hands;
+}
+
+function preItem(tag, value, className) {
+  const node = document.createElement(tag);
+  if (value !== undefined) node.textContent = value;
+  if (className) node.className = className;
+  return node;
+}
+
+// Nothing about the answer stays on the page between hands.
+function clearPreAnswer() {
+  byId("pre-feedback").hidden = true;
+  for (const id of ["pre-verdict", "pre-yours", "pre-reason"]) write(id, "");
+  byId("pre-math-steps").replaceChildren();
+  byId("pre-chart-body").replaceChildren();
+  byId("pre-math").open = false;
+  byId("pre-chart").open = false;
+}
+
+function preMathLines(seat, hand) {
+  const { facts, rawEquity } = PokerMath.preflop;
+  if (seat === "btn") {
+    return [
+      "Arithmetic on the stated sizes: you risk 2.5 bb to win the 1.5 bb in the blinds.",
+      "Folds alone pay for this raise only if both blinds fold more than " + percent(facts.btnFoldsNeeded) +
+        " of the time (2.5 / 4). Real blinds usually fold less than that, so the hand also has to earn something after it is called.",
+    ];
+  }
+  // A seeded simulation of 20,000 deals: run once for each hand, then remembered.
+  if (!preEquities.has(hand.name)) preEquities.set(hand.name, rawEquity(hand.cards));
+  const needed = percent(facts.bbBreakEven);
+  return [
+    "Arithmetic on the stated sizes: you call 1.5 bb to play a 5.5 bb pot, which needs " + needed +
+      " if the hand went straight to showdown.",
+    "Raw equity against this app's approximate button range: about " + Math.round(100 * preEquities.get(hand.name)) + "%.",
+    "Almost any two cards have more than " + needed + " raw equity here, so that number alone does not justify a call. " +
+      "Weak hands out of position collect less than their raw share.",
+  ];
+}
+
+function renderPreChart(seat, name) {
+  const { CHARTS, cellClass } = PokerMath.preflop;
+  const table = preItem("table", undefined, "pre-chart-table");
+  const caption = preItem("caption", preSeatNames[seat] + " chart. Your hand, " + name + ", is outlined. " +
+    "Suited hands are above the diagonal, offsuit below, pairs on it. " +
+    "Approximate ranges, written for study. Not solver output and not a published chart.");
+  const body = preItem("tbody");
+  for (let row = 0; row < 13; row += 1) {
+    const line = preItem("tr");
+    for (let col = 0; col < 13; col += 1) {
+      const cls = cellClass(row, col);
+      const letter = CHARTS[seat][row][col];
+      const here = cls.name === name;
+      const cell = preItem("td", undefined, "pre-" + letter + (here ? " pre-here" : ""));
+      if (here) cell.setAttribute("aria-current", "true");
+      cell.append(preItem("span", cls.name), preItem("span", preMarks[seat][letter][0]));
+      line.append(cell);
+    }
+    body.append(line);
+  }
+  table.append(caption, body);
+  const legend = preItem("ul", undefined, "pre-legend");
+  for (const [letter, [mark, meaning]] of Object.entries(preMarks[seat])) {
+    const entry = preItem("li");
+    entry.append(preItem("span", mark, "pre-swatch pre-" + letter), preItem("span", meaning));
+    legend.append(entry);
+  }
+  byId("pre-chart-body").replaceChildren(table, legend);
+}
+
+function renderPreAnswer(seat, hand, action) {
+  const { answer, right } = PokerMath.preflop.grade(seat, hand, action);
+  write("pre-verdict", right ? "Right." : "Not this one.");
+  write("pre-yours", "Your answer: " + preLabels[seat][action] + ". Right answer: " + preLabels[seat][answer] + ".");
+  write("pre-reason", PokerMath.preflop.reason(seat, hand.name, answer));
+  byId("pre-math-steps").replaceChildren(...preMathLines(seat, hand).map((line) => preItem("li", line)));
+  renderPreChart(seat, hand.name);
+  byId("pre-feedback").hidden = false;
+}
+
+function renderPreSummary(seat) {
+  const { answers } = preState.rounds[seat];
+  const misses = preHands(seat)
+    .map((hand, index) => ({ hand, action: answers[index] }))
+    .filter(({ hand, action }) => !PokerMath.preflop.grade(seat, hand, action).right);
+  write("pre-score", "You got " + (preSize - misses.length) + " of " + preSize + " right.");
+  byId("pre-misses").replaceChildren(...misses.map(({ hand, action }) => preItem("li", hand.name + " (" +
+    hand.cards.join(" ") + "): you chose " + preLabels[seat][action] + "; the answer is " + preLabels[seat][hand.answer] + ".")));
+  const total = preState.totals[seat];
+  write("pre-total", preSeatNames[seat] + " total: " + total.right + " of " + total.answered + " right.");
+}
+
+function renderPre() {
+  const seat = preState.seat;
+  if (!preState.rounds[seat]) newPreRound(seat);
+  for (const button of preSeatButtons) button.setAttribute("aria-pressed", String(button.dataset.preseat === seat));
+  write("pre-assumptions", preAssumptions[seat]);
+  clearPreAnswer();
+  const position = prePosition[seat];
+  const finished = position >= preSize;
+  byId("pre-exercise").hidden = finished;
+  byId("pre-summary").hidden = !finished;
+  if (finished) {
+    renderPreSummary(seat);
+  } else {
+    const hand = preHands(seat)[position];
+    const action = preState.rounds[seat].answers[position];
+    write("pre-hand-title", "Hand " + (position + 1) + " of " + preSize);
+    renderCards("pre-cards", hand.cards.join(" "));
+    byId("pre-decision").hidden = Boolean(action);
+    byId("pre-call").hidden = seat === "btn";
+    write("pre-raise", preLabels[seat].raise);
+    if (action) renderPreAnswer(seat, hand, action);
+  }
+  renderPreStatus();
+}
+
+function answerPre(action) {
+  const seat = preState.seat;
+  const round = preState.rounds[seat];
+  const position = prePosition[seat];
+  if (!round || position >= preSize || round.answers.length !== position) return;
+  const { right } = PokerMath.preflop.grade(seat, preHands(seat)[position], action);
+  round.answers.push(action);
+  preState.totals[seat].answered += 1;
+  if (right) preState.totals[seat].right += 1;
+  preWarning = "";
+  savePre();
+  renderPre();
+  byId("pre-verdict").focus();
+  Motion.enter(byId("pre-feedback"));
+}
+
+function nextPre() {
+  const seat = preState.seat;
+  if (prePosition[seat] >= preSize || preState.rounds[seat].answers.length <= prePosition[seat]) return;
+  prePosition[seat] += 1;
+  renderPre();
+  byId(prePosition[seat] >= preSize ? "pre-summary-title" : "pre-hand-title").focus();
+}
+
+// Called by showLab too, so it is a declaration: hoisted above this block.
+function hidePreflop() {
+  byId("preflop").hidden = true;
+  byId("toggle-preflop").hidden = true;
+  write("toggle-preflop", "Preflop");
+}
+
+byId("toggle-preflop").addEventListener("click", () => {
+  const opening = byId("preflop").hidden;
+  for (const id of ["practice-view", "practice-formats"]) byId(id).hidden = opening;
+  for (const id of ["toggle-lab", "toggle-simulator"]) byId(id).hidden = opening;
+  byId("preflop").hidden = !opening;
+  write("toggle-preflop", opening ? "Back to drills" : "Preflop");
+  if (opening) {
+    byId("decision-lab").hidden = true;
+    byId("simulator").hidden = true;
+    renderPre();
+    Motion.enter(byId("preflop"));
+    byId("pre-title").focus();
+  } else {
+    Motion.enter(byId("practice-view"));
+    byId("toggle-preflop").focus();
+  }
+});
+for (const button of preSeatButtons) {
+  button.addEventListener("click", () => {
+    if (preState.seat === button.dataset.preseat) return;
+    preState.seat = button.dataset.preseat;
+    renderPre();
+    savePre();
+  });
+}
+for (const action of ["fold", "call", "raise"]) byId("pre-" + action).addEventListener("click", () => answerPre(action));
+byId("pre-next").addEventListener("click", nextPre);
+byId("pre-new").addEventListener("click", () => {
+  const seat = preState.seat;
+  if (prePosition[seat] < preSize) return;
+  newPreRound(seat);
+  renderPre();
+  savePre();
+  byId("pre-hand-title").focus();
+});
+restorePre();
+// ==== end of preflop trainer ===========================================================

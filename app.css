@@ -238,3 +238,25 @@ button:disabled { opacity: .6; cursor: default; }
 @media (max-width: 44rem) {
   .sim-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Preflop trainer. The chart is a fixed 13-column table, so it shrinks with the screen and never scrolls sideways. */
+.preflop { max-width: 36rem; }
+.preflop .intro p { margin-top: .5rem; }
+.pre-chart-table { width: 100%; table-layout: fixed; border-collapse: collapse; margin: .6rem 0; font-size: .6rem; line-height: 1.3; text-align: center; }
+.pre-chart-table caption { margin-bottom: .5rem; font-size: .8rem; text-align: left; }
+.pre-chart-table td { padding: .15rem 0; border: 1px solid #10181c; }
+.pre-chart-table td span { display: block; white-space: nowrap; }
+.pre-legend { list-style: none; margin: .6rem 0; padding: 0; font-size: .82rem; }
+.pre-legend li { display: flex; align-items: center; gap: .5rem; margin-top: .25rem; }
+.pre-swatch { flex: 0 0 2.4rem; padding: .1rem 0; border-radius: .2rem; font-size: .7rem; text-align: center; }
+.pre-R, .pre-T { background: #d9ed9f; color: #1e2e1c; }
+.pre-c { background: #9fd0e8; color: #10242e; }
+.pre-f { background: #2c3a40; color: #d5dedf; }
+.pre-m, .pre-x { background: #f0ca87; color: #2e2412; }
+.pre-a { background: #b9a98a; color: #221c10; }
+.pre-b { background: #e3bbe0; color: #2c1a2b; }
+.pre-chart-table td.pre-here { outline: 2px solid #fff; outline-offset: -1px; box-shadow: inset 0 0 0 3px #000; font-weight: 800; }
+@media (max-width: 33rem) {
+  .preflop .feedback { padding-inline: .4rem; }
+  .technical-details.pre-chart { padding-inline: .15rem; }
+}
